@@ -1,10 +1,5 @@
 {
- "version": "2.0",
- "date": "2026-11-17",
- "notes": [
-  "Loyiha hisobi: daromad, pul aylanishi, jarayonlar bo'yicha xarajat, yalpi foyda",
-  "Har bir xodimga ajratilgan, to'langan va qolgan haq",
-  "Sozlamalar: sotuvchi/menejer foizi, o'lchovchi va texnolog haqi",
-  "Loyiha yopilganda hisob qayd etiladi"
- ]
+ "version": "2.1",
+ "date": "2026-11-26",
+ "notes": ["Summalar kiritilayotganda 3 xonadan ajratiladi: 1 250 000"]
 }

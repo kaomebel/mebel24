@@ -5,8 +5,9 @@
    ===================================================================== */
 "use strict";
 const APP = "Mebel 24";
-const APP_VERSION = "2.0";
+const APP_VERSION = "2.1";
 const CHANGELOG = [
+  ["2.1", "26.11.2026", ["Summalar kiritilayotganda 3 xonadan ajratiladi: 1 250 000"]],
   ["2.0", "17.11.2026", ["Loyiha hisobi: jami daromad, pul aylanishi, har bir jarayon bo'yicha xarajat, yalpi foyda va rentabellik", "Har bir xodimga ajratilgan, to'langan va qolgan haq; bir bosishda to'lash", "Sozlamalarda xodimlar ulushi: sotuvchi va menejer foizi, o'lchovchi va texnolog haqi", "Loyiha yopilganda hisob qayd etiladi", "Moliya: loyihalar ko'rsatkichlari va xodimlar hisobi"]],
   ["1.9", "17.11.2026", ["Buyurtmani to'ldirish: mijoz, o'rnatish manzili, bir nechta mebel (turi, materiali, rangi, matras), yetkazish va o'rnatish", "Narxlar xotirasi: laminat, raspil, kromka, rover, furnitura narxlari o'zi qo'yiladi va yangilanadi", "Furnitura ro'yxati furniturachi uchun, «keldi» deb tasdiqlash, chek rasmi", "Yangi «Ta'minot» bo'limi", "Chala ishlarga rasm biriktirish"]],
   ["1.8", "17.11.2026", ["Telefonda «+ Xodim», «+ Usluga», «+ Kirim», «+ Chiqim» tugmalari ko'rinmay qolgan xato tuzatildi", "Bosh sahifada administrator uchun «Xodim qo'shish» tugmasi"]],
