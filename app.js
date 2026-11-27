@@ -5,8 +5,9 @@
    ===================================================================== */
 "use strict";
 const APP = "Mebel 24";
-const APP_VERSION = "2.1";
+const APP_VERSION = "3.0";
 const CHANGELOG = [
+  ["3.0", "27.11.2026", ["Bosh sahifada uchta tugma: Lid, Buyurtma, Loyiha", "Lidlar alohida: Yangi lid → O'lchov → Zaklat kutilmoqda. Zaklat olingach loyiha jarayonga tushadi", "Loyiha yo'li: Texnolog → Material xaridi → Raspil → Kromka → Rover/stanok → Furnitura → Yig'ish → O'rnatish → Hisobot → Yopish", "Material va furnitura narxlari bazada saqlanadi, «Narxni o'zgartirish» tugmasi bilan yangilanadi", "Raspil, kromka, rover narxi bazadan o'zi qo'yiladi va summa o'zi hisoblanadi", "Vazifalarda har bir loyiha qaysi bosqichda va nimani kutayotgani ko'rinadi", "Hisobotda smeta: nimaga qancha ketgani; hisobot topshirilgach loyiha yopiladi", "Bosh sahifadagi «Xodim qo'shish» olib tashlandi (Xodimlar bo'limida qoldi)"]],
   ["2.1", "26.11.2026", ["Summalar kiritilayotganda 3 xonadan ajratiladi: 1 250 000"]],
   ["2.0", "17.11.2026", ["Loyiha hisobi: jami daromad, pul aylanishi, har bir jarayon bo'yicha xarajat, yalpi foyda va rentabellik", "Har bir xodimga ajratilgan, to'langan va qolgan haq; bir bosishda to'lash", "Sozlamalarda xodimlar ulushi: sotuvchi va menejer foizi, o'lchovchi va texnolog haqi", "Loyiha yopilganda hisob qayd etiladi", "Moliya: loyihalar ko'rsatkichlari va xodimlar hisobi"]],
   ["1.9", "17.11.2026", ["Buyurtmani to'ldirish: mijoz, o'rnatish manzili, bir nechta mebel (turi, materiali, rangi, matras), yetkazish va o'rnatish", "Narxlar xotirasi: laminat, raspil, kromka, rover, furnitura narxlari o'zi qo'yiladi va yangilanadi", "Furnitura ro'yxati furniturachi uchun, «keldi» deb tasdiqlash, chek rasmi", "Yangi «Ta'minot» bo'limi", "Chala ishlarga rasm biriktirish"]],
@@ -28,13 +29,18 @@ const ROLES = {
 };
 const FIN_ROLES = ["admin","buxgalter","menejer"];
 const STAGES = [
-  {k:"lead", n:"Lead", d:"Mijoz raqami va ehtiyoji yozildi", next:"O'lchovga yuborish"},
-  {k:"zamer", n:"O'lchov va narx", d:"Joy o'lchanadi, aniq narx chiqariladi", next:"O'lchov natijasi va mijoz qarori"},
-  {k:"loyiha", n:"Loyihalash", d:"3D model, detallar ro'yxati, furnitura hisobi", next:"Chizish va hisobni tugatish"},
-  {k:"ishlab", n:"Ishlab chiqarish", d:"Material, kesish, kromka, rover, furnitura", next:"Uslugaga berish va xarajatlarni yozish"},
-  {k:"yigish", n:"Yig'ish", d:"Yig'uvchilar va kelishilgan haq", next:"Yig'ishni tugatish"},
-  {k:"ornatish", n:"O'rnatish", d:"Mijozga olib borish va o'rnatish", next:"O'rnatishni tugatish"},
-  {k:"topshirish", n:"Topshirish", d:"Qoldiq to'lov, mijoz fikri, chala ishlar", next:"Topshirish va loyihani yopish"}
+  {k:"lead", n:"Yangi lid", d:"Mijoz raqami va ehtiyoji yozildi", lead:1},
+  {k:"zamer", n:"O'lchov", d:"Joy o'lchanadi, aniq narx chiqariladi", lead:1},
+  {k:"kelishuv", n:"Zaklat kutilmoqda", d:"Narx aytildi, mijozdan zaklat kutilmoqda", lead:1},
+  {k:"texnolog", n:"Texnolog", d:"Detallar, o'lchamlar, hisob-kitob, kirov (raskroy), material va furnitura hisobi"},
+  {k:"material", n:"Material xaridi", d:"Plita va materiallar sotib olinadi, narxlar bazaga yoziladi"},
+  {k:"kesish", n:"Raspil", d:"Detallar kesishga beriladi"},
+  {k:"kromka", n:"Kromka", d:"Detallar kromkalanadi"},
+  {k:"rover", n:"Rover / stanok", d:"Kerak bo'lsa rover (CNC) va boshqa stanoklar"},
+  {k:"furnitura", n:"Furnitura", d:"Furnitura ro'yxat bo'yicha olinadi, sexga keltiriladi"},
+  {k:"yigish", n:"Yig'ish", d:"Sexda yig'iladi, yig'uvchilar haqi yoziladi"},
+  {k:"ornatish", n:"O'rnatish", d:"Yo'l kira, mijozga yetkazish va o'rnatish"},
+  {k:"hisobot", n:"Hisobot", d:"Qoldiq to'lov, smeta va hisobot topshiriladi, keyin loyiha yopiladi"}
 ];
 const SK = Object.fromEntries(STAGES.map((s, i) => [s.k, {...s, i}]));
 const STATUS = {faol:["Jarayonda","accent"], kutish:["O'ylab ko'rmoqda","warn"], rad:["Rad etildi","bad"], yopilgan:["Yopilgan","done"]};
@@ -111,7 +117,7 @@ const ST = {me:null, users:[], services:[], projects:[], payments:[], expenses:[
 const UI = {route:"bosh", ptab:"jarayon", ltab:"faol", lstage:"", q:"", lview:"list", period:"oy", modal:null, menu:false, loginMode:"xodim", busy:false};
 
 async function reload(){
-  try { const d = await B.loadAll(); bankDiff(d); Object.assign(ST, d, {loaded:true}); ST.me = B.current(); }
+  try { const d = await B.loadAll(); bankDiff(d); Object.assign(ST, d, {loaded:true}); ST.me = B.current(); if (typeof migrateStage === "function") ST.projects.forEach(migrateStage); }
   catch (e) { toast(e.message || String(e)); }
   schedule();
 }
@@ -161,33 +167,6 @@ function inPeriod(d, per = UI.period){
 const PERIODS = [["oy","Bu oy"],["otgan","O'tgan oy"],["3oy","3 oy"],["yil","Bu yil"],["hammasi","Hammasi"]];
 const periodChips = () => `<div class="chips">${PERIODS.map(([k, n]) => `<button class="chip ${UI.period === k ? "on" : ""}" data-act="period" data-v="${k}">${n}</button>`).join("")}</div>`;
 
-/* Kimga qaysi qadam: vazifalar */
-function nextStep(p){
-  if (p.status === "kutish") return {t:`Qayta aloqa: ${fdate(p.decision?.followup)}`, who:p.sellerId, due:p.decision?.followup};
-  if (p.status !== "faol") return null;
-  switch (p.stage){
-    case "lead": return {t:"O'lchovga yuborish", who:p.sellerId};
-    case "zamer": return p.zamer?.doneDate ? {t:"Mijoz qarorini yozish", who:p.sellerId} : {t:`O'lchash${p.zamer?.plannedDate ? " — " + fdate(p.zamer.plannedDate) : ""}`, who:p.zamer?.assignedTo, due:p.zamer?.plannedDate};
-    case "loyiha": return {t:"Chizish, detallar va furnitura hisobi", who:p.design?.by || p.managerId};
-    case "ishlab": return {t:"Uslugaga berish, kesish, kromka", who:p.managerId};
-    case "yigish": return {t:"Yig'ish", who:(p.asm?.workers || [])[0]?.id || p.managerId, all:(p.asm?.workers || []).map(w => w.id)};
-    case "ornatish": return {t:`O'rnatish${p.install?.date ? " — " + fdate(p.install.date) : ""}`, who:(p.install?.team || [])[0] || p.managerId, all:p.install?.team || [], due:p.install?.date};
-    case "topshirish": return {t:"Topshirish va qoldiq to'lov", who:p.managerId || p.sellerId};
-  }
-  return null;
-}
-function myTasks(){
-  const me = ST.me?.id;
-  return ST.projects.filter(p => {
-    const s = nextStep(p); if (!s) return false;
-    if (isRole("admin")) return true;
-    if (s.who === me || (s.all || []).includes(me) || p.managerId === me && p.status === "faol") return true;
-    if (isRole("texnolog") && p.stage === "loyiha" && p.status === "faol" && !p.design?.by) return true;
-    if (isRole("taminot") && p.stage === "ishlab" && p.status === "faol") return true;
-    if (isRole("olchovchi") && p.stage === "zamer" && p.status === "faol" && !p.zamer?.assignedTo) return true;
-    return false;
-  }).map(p => ({p, s:nextStep(p)})).sort((a, b) => (a.s.due || "9999").localeCompare(b.s.due || "9999"));
-}
 
 /* ---------------- Ko'rinish: qobiq ---------------- */
 function render(){
@@ -211,13 +190,13 @@ function shellHTML(){
   const cnt = {vazifalar: myTasks().length, jarayonlar: ST.projects.filter(p => p.status === "faol").length};
   const cur = UI.route.startsWith("p-") ? (UI.from || "jarayonlar") : UI.route;
   const side = `<aside class="side"><div class="brand"><span class="mark"><img src="icons/logo-mark.png" alt="Mebel 24"></span><div><b>${esc(APP)}</b><small>${esc(ST.settings.company || "Loyihalar boshqaruvi")}</small></div></div>
-    <button class="btn pri big" data-act="newProject" style="width:100%;justify-content:center">${ic("plus", 18)} Yangi loyiha</button>
+    <button class="btn pri big" data-act="newProject" style="width:100%;justify-content:center">${ic("plus", 18)} Qo'shish</button>
     <nav>${nav.map(([k, n]) => `<a href="#${k}" class="${cur === k ? "on" : ""}">${ic(k)}<span>${esc(n)}</span>${cnt[k] ? `<em>${cnt[k]}</em>` : ""}</a>`).join("")}</nav>
     <div class="me"><div><b>${esc(ST.me.name)}</b><small>${esc(roleNames(ST.me))}</small></div><button class="iconbtn" data-act="logout" title="Chiqish" aria-label="Chiqish">${ic("out")}</button></div></aside>`;
   const kTarget = navAllowed("sotuv") ? "sotuv" : navAllowed("moliya") ? "moliya" : "loyihalar";
   const tabs = [["bosh","bosh","Bosh"],["vazifalar","vazifalar","Vazifalar"],["jarayonlar","jarayonlar","Jarayonlar"],["korsatkich",kTarget,kTarget === "loyihalar" ? "Loyihalar" : "Ko'rsatkichlar"]];
   const bottom = tabs.map(([icn, href, lbl]) => `<a class="tab ${cur === href ? "on" : ""}" href="#${href}">${ic(icn)}<span>${lbl}</span>${cnt[href] ? `<em>${cnt[href]}</em>` : ""}</a>`).join("") + `<button class="tab ${UI.menu ? "on" : ""}" data-act="menu">${ic("menu")}<span>Menyu</span></button>`;
-  const menu = UI.menu ? `<div class="sheet-scrim" data-act="menu"></div><div class="sheet"><div class="me"><div><b>${esc(ST.me.name)}</b><small>${esc(roleNames(ST.me))}</small></div></div><button class="btn pri big" data-act="newProject" style="margin:4px 0 8px">${ic("plus", 18)} Yangi loyiha</button>${nav.map(([k, n]) => `<a href="#${k}" class="${cur === k ? "on" : ""}">${ic(k)}<span>${esc(n)}</span></a>`).join("")}<button class="sheet-out" data-act="logout">${ic("out")} Chiqish</button></div>` : "";
+  const menu = UI.menu ? `<div class="sheet-scrim" data-act="menu"></div><div class="sheet"><div class="me"><div><b>${esc(ST.me.name)}</b><small>${esc(roleNames(ST.me))}</small></div></div><button class="btn pri big" data-act="newProject" style="margin:4px 0 8px">${ic("plus", 18)} Qo'shish</button>${nav.map(([k, n]) => `<a href="#${k}" class="${cur === k ? "on" : ""}">${ic(k)}<span>${esc(n)}</span></a>`).join("")}<button class="sheet-out" data-act="logout">${ic("out")} Chiqish</button></div>` : "";
   let view = "";
   try { view = UI.route.startsWith("p-") ? vProject(UI.route.slice(2)) : (VIEWS[UI.route] || VIEWS.bosh)(); }
   catch (e) { console.error(e); view = `<div class="card pad"><h2>Bu bo'limda xato</h2><p class="muted">Boshqa bo'limga o'tib qayting.</p><pre class="mono small">${esc(e.stack || e)}</pre></div>`; }
@@ -263,117 +242,28 @@ function installHTML(force){
 }
 
 /* ---------------- Bosh sahifa ---------------- */
-function vBosh(){
-  const act = ST.projects.filter(p => p.status === "faol");
-  const tasks = myTasks();
-  const due = ST.projects.filter(p => p.status === "kutish" && p.decision?.followup && p.decision.followup <= today());
-  const monthLeads = ST.projects.filter(p => inPeriod(p.created_at, "oy"));
-  const monthSold = ST.projects.filter(p => inPeriod(p.sale?.date, "oy"));
-
-  let h = installHTML();
-  if (isRole("admin")) h += `<div class="team-cta"><div><b>Jamoa: ${ST.users.filter(u => u.active !== false).length} xodim</b><span class="small muted">Yangi xodim qo'shing va unga login hamda parol bering</span></div><div class="actions" style="margin:0"><button class="btn pri" data-act="userEdit" data-id="">+ Xodim qo'shish</button><a class="btn" href="#xodimlar">Xodimlar</a></div></div>`;
-  const k = [];
-  k.push(["Vazifalarim", tasks.length, "", "#vazifalar"]);
-  k.push(["Jarayondagi loyihalar", act.length, "", "#loyihalar"]);
-  k.push(["Qayta aloqa kerak", due.length, due.length ? "warn" : "", "#loyihalar"]);
-  if (canFin()){
-    k.push(["Bu oy tushum", mshort(sum(ST.payments.filter(p => inPeriod(p.date, "oy")), p => p.amount)), "", "#moliya"]);
-    k.push(["Qarzdorlik", mshort(sum(ST.projects, projectDebt)), "", "#moliya"]);
-    const pend = ST.payments.filter(x => x.status === "kutilmoqda").length; if ((ST.bankSources || []).some(x => x.active)) k.push(["Bank tasdig'i kutilmoqda", pend, pend ? "warn" : "", "#moliya"]);
-  } else { k.push(["Bu oy leadlar", monthLeads.length, "", "#loyihalar"]); k.push(["Bu oy sotildi", monthSold.length, "", "#loyihalar"]); }
-  h += `<div class="kpis">${k.map(([l, v, t, href]) => `<a class="kpi ${t}" href="${href}"><span>${esc(l)}</span><b>${v}</b></a>`).join("")}</div>`;
-  // Bosqichlar bo'yicha
-  h += `<div class="card"><div class="card-h"><h2>Loyihalar bosqichlarda</h2><a class="small" href="#loyihalar">Hammasi</a></div><div class="stagebar">${STAGES.map(s => { const n = act.filter(p => p.stage === s.k).length; return `<button class="stg ${n ? "" : "zero"}" data-act="gotoStage" data-v="${s.k}"><b>${n}</b><span>${esc(s.n)}</span></button>`; }).join("")}</div></div>`;
-  // Vazifalar
-  h += `<div class="grid2"><div class="card"><div class="card-h"><h2>Navbatdagi ishlar</h2><a class="small" href="#vazifalar">Hammasi</a></div>${tasks.length ? `<div class="list">${tasks.slice(0, 6).map(taskRow).join("")}</div>` : `<div class="empty">Hozircha vazifa yo'q</div>`}</div>`;
-  // So'nggi faoliyat
-  const logs = ST.projects.flatMap(p => (p.log || []).map(l => ({...l, p}))).sort((a, b) => String(b.ts || "").localeCompare(String(a.ts || ""))).slice(0, 8);
-  h += `<div class="card"><div class="card-h"><h2>So'nggi o'zgarishlar</h2></div>${logs.length ? `<div class="list">${logs.map(l => `<a class="row" href="#p-${l.p.id}"><div class="grow"><div class="t1">${esc(l.t)}</div><div class="t2">${pno(l.p)} · ${esc(projectTitle(l.p))} · ${esc(l.u || "")}</div></div><span class="t2 nowrap">${esc(l.d || "")}</span></a>`).join("")}</div>` : `<div class="empty">Hali o'zgarish yo'q</div>`}</div></div>`;
-  return h;
-}
-function taskRow({p, s}){
-  const late = s.due && s.due < today(), dueToday = s.due === today();
-  return `<a class="row" href="#p-${p.id}"><span class="stdot st-${p.status === "kutish" ? "kutish" : p.stage}"></span><div class="grow"><div class="t1">${esc(s.t)}</div><div class="t2">${pno(p)} · ${esc(projectTitle(p))} · ${esc(needText(p))}</div></div>${late ? pill("kechikdi", "bad") : dueToday ? pill("bugun", "warn") : s.due ? `<span class="t2 nowrap">${fdate(s.due)}</span>` : ""}</a>`;
-}
-/* Trello uslubidagi doska: ustunlar = bosqichlar */
 function boardHTML(cols, cardFn, opts = {}){
   const shown = opts.hideEmpty ? cols.filter(c => c.items.length) : cols;
   return `<div class="board tb">${shown.map(c => `<section class="col ${c.cls || ""}"><div class="col-h"><span class="stdot ${c.cls || ""}"></span><b>${esc(c.n)}</b><span class="cnt">${c.items.length}</span></div><div class="col-b">${c.items.map(cardFn).join("") || `<div class="col-empty">Bo'sh</div>`}</div></section>`).join("")}</div>`;
 }
-function stageCols(list, getP = x => x){
-  return [{k:"kutish", n:"Qayta aloqa", cls:"st-kutish", items:list.filter(x => getP(x).status === "kutish")},
-    ...STAGES.map(st => ({k:st.k, n:st.n, cls:"st-" + st.k, items:list.filter(x => getP(x).status === "faol" && getP(x).stage === st.k)}))];
-}
-function stageProgress(p){
-  if (p.stage === "ishlab"){ const all = PROD_CHECKS.filter(([k]) => k !== "rover" || p.prod?.rover); const d = all.filter(([k]) => p.prod?.checks?.[k]).length; return [d, all.length]; }
-  if (p.stage === "loyiha"){ const all = [p.sale?.model3d ? "model3d" : null, "parts", "furn"].filter(Boolean); return [all.filter(k => p.design?.checks?.[k]).length, all.length]; }
-  if (p.stage === "topshirish"){ const u = p.hand?.unfinished || []; return u.length ? [u.filter(x => x.done).length, u.length] : null; }
-  return null;
-}
-function tcard(p, s){
-  const due = s?.due; const late = due && due < today(); const pr = stageProgress(p);
-  const dl = p.sale?.deadline; const dlLate = dl && dl < today() && p.status === "faol";
-  return `<a class="tcard" href="#p-${p.id}" data-act="openFrom"><div class="pc-top"><span class="mono muted">${pno(p)}</span>${late ? pill("kechikdi", "bad") : due === today() ? pill("bugun", "warn") : due ? `<span class="t2">${fdate(due)}</span>` : ""}</div>
-    <div class="t1">${esc(projectTitle(p))}</div><div class="t2">${esc(needText(p))}</div>
-    ${s ? `<div class="pc-next">${ic("check", 14)} ${esc(s.t)}${s.who ? ` · ${esc(userName(s.who))}` : ""}</div>` : ""}
-    ${pr ? `<div class="mini"><div class="bar"><i style="width:${pr[1] ? pr[0] / pr[1] * 100 : 0}%"></i></div><span>${pr[0]}/${pr[1]}</span></div>` : ""}
-    ${dl ? `<div class="t2 ${dlLate ? "bad-t" : ""}">Muddat: ${fdate(dl)}</div>` : ""}</a>`;
-}
-function vVazifalar(){
-  const t = myTasks();
-  let h = `<div class="head"><div><h1>Vazifalarim</h1><p class="muted">Sizga biriktirilgan ishlar bosqichlar bo'yicha. Kartani bosing — loyiha ochiladi</p></div><button class="btn pri newp" data-act="newProject">${ic("plus", 18)} Yangi loyiha</button></div>`;
-  if (!t.length) return h + `<div class="card"><div class="empty"><h3>Vazifa yo'q</h3><p>Sizga biriktirilgan ish hozircha yo'q.</p></div></div>`;
-  const late = t.filter(x => x.s.due && x.s.due < today()).length, tod = t.filter(x => x.s.due === today()).length;
-  if (late || tod) h += `<div class="chips" style="margin-bottom:12px">${late ? pill(late + " ta kechikkan", "bad") : ""} ${tod ? pill(tod + " ta bugun", "warn") : ""}</div>`;
-  return h + boardHTML(stageCols(t, x => x.p), x => tcard(x.p, x.s), {hideEmpty:true});
-}
-/* Ishlab chiqarish ichki qadamlari: ustun = birinchi bajarilmagan qadam */
-const PROD_COLS = [["material","Material olinadi"],["kesishga","Kesishga beriladi"],["kesildi","Kesilmoqda"],["kromka","Kromkada"],["rover","Roverda"],["keltirildi","Sexga keltiriladi"],["furnitura","Furnitura olinadi"],["tayyor","Yig'ishga tayyor"]];
-function prodStep(p){ const steps = PROD_CHECKS.filter(([k]) => k !== "rover" || p.prod?.rover); const nx = steps.find(([k]) => !p.prod?.checks?.[k]); return nx ? nx[0] : "tayyor"; }
-function pcard(p){
-  const k = prodStep(p); const lbl = PROD_CHECKS.find(x => x[0] === k)?.[1]; const pr = stageProgress(p); const pz = p.prod || {};
-  const svc = k === "kesishga" || k === "kesildi" ? pz.cutService : k === "kromka" ? pz.edgeService : k === "rover" ? pz.roverService : "";
-  const dl = p.sale?.deadline; const dlLate = dl && dl < today();
-  return `<div class="tcard"><a class="tlink" href="#p-${p.id}" data-act="openFrom"><div class="pc-top"><span class="mono muted">${pno(p)}</span>${dl ? `<span class="t2 ${dlLate ? "bad-t" : ""}">${fdate(dl)}</span>` : ""}</div>
-    <div class="t1">${esc(projectTitle(p))}</div><div class="t2">${esc(needText(p))}${svc ? " · " + esc(svcName(svc)) : ""}${k === "kesildi" && pz.saw ? " · " + esc(pz.saw) : ""}${k === "kromka" && pz.edgeType ? " · " + esc(pz.edgeType) + (pz.double ? " dvaynoy" : "") : ""}</div>
-    ${pr ? `<div class="mini"><div class="bar"><i style="width:${pr[1] ? pr[0] / pr[1] * 100 : 0}%"></i></div><span>${pr[0]}/${pr[1]}</span></div>` : ""}</a>
-    ${k !== "tayyor" ? `<button class="btn sm" data-act="prodNext" data-id="${p.id}" data-k="${k}">${ic("check", 14)} ${esc(lbl)}</button>` : `<button class="btn sm pri" data-act="toAsm" data-id="${p.id}">Yig'ishga o'tkazish →</button>`}</div>`;
-}
-function vJarayonlar(){
-  const me = ST.me.id;
-  let list = ST.projects.filter(p => p.status === "faol" || p.status === "kutish");
-  if (UI.jmine) list = list.filter(p => { const s = nextStep(p); return p.sellerId === me || p.managerId === me || s?.who === me || (s?.all || []).includes(me); });
-  list.sort((a, b) => (a.sale?.deadline || "9999").localeCompare(b.sale?.deadline || "9999"));
-  const prod = UI.jview === "ishlab";
-  let h = `<div class="head"><div><h1>Jarayonlar</h1><p class="muted">${prod ? "Ishlab chiqarishdagi loyihalar qaysi qadamda: materialdan yig'ishgacha" : "Har bir loyiha qaysi bosqichda ketyapti: leaddan topshirishgacha"}</p></div><button class="btn pri newp" data-act="newProject">${ic("plus", 18)} Yangi loyiha</button></div>`;
-  const nProd = list.filter(p => p.status === "faol" && p.stage === "ishlab").length;
-  h += `<div class="toolbar" style="flex-wrap:wrap"><div class="mode"><button class="${!prod ? "on" : ""}" data-act="jview" data-v="">Hamma bosqichlar</button><button class="${prod ? "on" : ""}" data-act="jview" data-v="ishlab">Ishlab chiqarish (${nProd})</button></div>
-    <div class="chips"><button class="chip ${!UI.jmine ? "on" : ""}" data-act="jmine" data-v="">Hamma loyihalar</button><button class="chip ${UI.jmine ? "on" : ""}" data-act="jmine" data-v="1">Mening loyihalarim</button></div></div>`;
-  if (prod){
-    const ps = list.filter(p => p.status === "faol" && p.stage === "ishlab");
-    const cols = PROD_COLS.filter(([k]) => k !== "rover" || ps.some(p => p.prod?.rover)).map(([k, n]) => ({k, n, cls:"st-ishlab", items:ps.filter(p => prodStep(p) === k)}));
-    return h + boardHTML(cols, pcard);
-  }
-  return h + boardHTML(stageCols(list), p => tcard(p, nextStep(p)));
-}
 
 /* ---------------- Loyihalar ro'yxati ---------------- */
 function vLoyihalar(){
-  const tabs = [["faol","Jarayonda", p => p.status === "faol"], ["lead","Yangi leadlar", p => p.status === "faol" && p.stage === "lead"], ["kutish","O'ylab ko'rmoqda", p => p.status === "kutish"], ["rad","Rad etilgan", p => p.status === "rad"], ["yopilgan","Yopilgan", p => p.status === "yopilgan"], ["hammasi","Hammasi", () => true]];
+  const tabs = [["faol","Jarayonda", p => p.status === "faol" && !isLead(p)], ["lead","Lidlar", p => p.status === "faol" && isLead(p)], ["kutish","O'ylab ko'rmoqda", p => p.status === "kutish"], ["rad","Rad etilgan", p => p.status === "rad"], ["yopilgan","Yopilgan", p => p.status === "yopilgan"], ["hammasi","Hammasi", () => true]];
   const tab = tabs.find(t => t[0] === UI.ltab) || tabs[0];
   let list = ST.projects.filter(tab[2]);
-  if (UI.ltab === "faol" && UI.lstage) list = list.filter(p => p.stage === UI.lstage);
+  if ((UI.ltab === "faol" || UI.ltab === "lead") && UI.lstage) list = list.filter(p => p.stage === UI.lstage);
   const q = UI.q.trim().toLowerCase();
   if (q) list = list.filter(p => [p.no, p.client?.name, p.client?.phone, p.client?.phone2, p.client?.address, needText(p)].join(" ").toLowerCase().includes(q.replace(/^№\s*0*/, "")));
   list.sort((a, b) => UI.ltab === "kutish" ? (a.decision?.followup || "").localeCompare(b.decision?.followup || "") : String(b.updated_at || b.created_at).localeCompare(String(a.updated_at || a.created_at)));
-  let h = `<div class="head"><div><h1>Loyihalar</h1><p class="muted">Har bir mijoz — bitta loyiha: leaddan topshirishgacha</p></div><button class="btn pri hide-m newp" data-act="newProject">${ic("plus", 18)} Yangi loyiha</button></div>`;
+  let h = `<div class="head"><div><h1>Loyihalar</h1><p class="muted">Har bir mijoz: liddan loyiha yopilgunicha</p></div><button class="btn pri hide-m newp" data-act="newProject">${ic("plus", 18)} Qo'shish</button></div>`;
   h += `<div class="tabs">${tabs.map(([k, n, f]) => `<button class="tab2 ${UI.ltab === k ? "on" : ""}" data-act="ltab" data-v="${k}">${n} <em>${ST.projects.filter(f).length}</em></button>`).join("")}</div>`;
   h += `<div class="toolbar"><input class="inp" id="q" type="search" placeholder="Qidirish: ism, telefon, raqam" value="${esc(UI.q)}" aria-label="Qidirish">${UI.ltab === "faol" ? `<div class="mode hide-m"><button class="${UI.lview === "list" ? "on" : ""}" data-act="lview" data-v="list">Ro'yxat</button><button class="${UI.lview === "board" ? "on" : ""}" data-act="lview" data-v="board">Doska</button></div>` : ""}</div>`;
-  if (UI.ltab === "faol") h += `<div class="chips" style="margin-bottom:12px"><button class="chip ${!UI.lstage ? "on" : ""}" data-act="lstage" data-v="">Hammasi</button>${STAGES.map(s => `<button class="chip ${UI.lstage === s.k ? "on" : ""}" data-act="lstage" data-v="${s.k}">${esc(s.n)} <b>${ST.projects.filter(p => p.status === "faol" && p.stage === s.k).length}</b></button>`).join("")}</div>`;
+  if (UI.ltab === "faol" || UI.ltab === "lead") h += `<div class="chips" style="margin-bottom:12px"><button class="chip ${!UI.lstage ? "on" : ""}" data-act="lstage" data-v="">Hammasi</button>${(UI.ltab === "lead" ? LSTAGES() : PSTAGES()).map(s => `<button class="chip ${UI.lstage === s.k ? "on" : ""}" data-act="lstage" data-v="${s.k}">${esc(s.n)} <b>${ST.projects.filter(p => p.status === "faol" && p.stage === s.k).length}</b></button>`).join("")}</div>`;
   if (UI.ltab === "faol" && UI.lview === "board" && !UI.lstage){
-    return h + `<div class="board">${STAGES.map(s => { const items = list.filter(p => p.stage === s.k); return `<div class="col"><div class="col-h"><b>${esc(s.n)}</b><span class="muted">${items.length}</span></div>${items.map(p => projCard(p, true)).join("") || `<div class="muted small pad">Bo'sh</div>`}</div>`; }).join("")}</div>`;
+    return h + `<div class="board">${PSTAGES().map(s => { const items = list.filter(p => p.stage === s.k); return `<div class="col"><div class="col-h"><b>${esc(s.n)}</b><span class="muted">${items.length}</span></div>${items.map(p => projCard(p, true)).join("") || `<div class="muted small pad">Bo'sh</div>`}</div>`; }).join("")}</div>`;
   }
-  if (!list.length) return h + `<div class="card"><div class="empty"><h3>${q ? "Hech narsa topilmadi" : "Bu yerda hali loyiha yo'q"}</h3>${q ? "" : `<button class="btn pri newp" data-act="newProject">${ic("plus", 18)} Yangi loyiha</button>`}</div></div>`;
+  if (!list.length) return h + `<div class="card"><div class="empty"><h3>${q ? "Hech narsa topilmadi" : "Bu yerda hali loyiha yo'q"}</h3>${q ? "" : `<button class="btn pri newp" data-act="newProject">${ic("plus", 18)} Qo'shish</button>`}</div></div>`;
   return h + `<div class="cards" id="plist">${list.map(p => projCard(p)).join("")}</div>`;
 }
 function projCard(p, compact){
@@ -395,8 +285,7 @@ function vProject(id){
     <div class="ph-line"><span class="phone">${esc(p.client?.phone || "")}</span>${p.client?.phone ? `<button class="iconbtn sm" data-act="copy" data-v="${esc(p.client.phone)}" aria-label="Nusxa">${ic("copy", 16)}</button>` : ""}${p.client?.phone2 ? `<span class="phone">${esc(p.client.phone2)}</span>` : ""}${pill(st[0], st[1])}</div>
     <div class="t2">${esc(needText(p))}${p.client?.address ? " · " + esc(p.client.address) : ""}${p.client?.source ? " · manba: " + esc(p.client.source) : ""}</div></div>
     <button class="btn sm" data-act="editClient" data-id="${p.id}">${ic("edit", 16)} Tahrirlash</button></div>`;
-  // Bosqichlar chizig'i
-  h += `<div class="stepper">${STAGES.map((s, i) => { const done = p.status === "yopilgan" || i < cur; const on = i === cur && p.status !== "yopilgan"; return `<div class="step ${done ? "done" : ""} ${on ? "on" : ""}"><i>${done ? ic("check", 14) : i + 1}</i><span>${esc(s.n)}</span></div>`; }).join("")}<div class="step ${p.status === "yopilgan" ? "on done" : ""}"><i>${p.status === "yopilgan" ? ic("check", 14) : "✓"}</i><span>Yopildi</span></div></div>`;
+  h += pathHTML(p, true);
   // Pul
   const money5 = [["Narx", price ? (p.sale ? money(price + extra) : "≈ " + money(price)) : "—"], ["To'langan", money(paid)], ["Qoldiq", money(p.sale ? price + extra - paid : 0)]];
   if (canFin()){ const RR = typeof projectReport === "function" ? (p.status === "yopilgan" && p.final ? p.final : projectReport(p)) : {cost, gross:price + extra - cost}; money5.push(["Xarajat (xodimlar bilan)", money(RR.cost)], ["Yalpi foyda", p.sale ? money(RR.gross) : "—"]); }
@@ -411,7 +300,7 @@ function vProject(id){
   return h;
 }
 const kv = rows => `<dl class="kv">${rows.filter(r => r && r[1] !== undefined && r[1] !== "" && r[1] !== null).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>`;
-function currentCard(p){
+function currentCardBase(p){
   const a = (act, label, cls = "", extra = "") => `<button class="btn ${cls}" data-act="${act}" data-id="${p.id}" ${extra}>${label}</button>`;
   if (p.status === "kutish"){
     const f = p.decision?.followup; const dd = f ? daysBetween(today(), f) : null;
@@ -508,18 +397,6 @@ function expDetail(e){
 function expRow(e){
   const canDel = isRole("admin","buxgalter") || e.created_by === ST.me.id;
   return `<tr><td class="nowrap">${fdate(e.date)}</td><td><div class="t1">${esc(EXP[e.category]?.n || EXP_GENERAL[e.category] || e.category)}</div><div class="t2">${esc(expDetail(e))}</div></td><td class="r nowrap">${money(e.amount)}</td><td class="r">${canDel ? `<button class="iconbtn sm" data-act="expDel" data-id="${e.id}" aria-label="O'chirish">${ic("trash", 16)}</button>` : ""}</td></tr>`;
-}
-function doneStages(p){
-  const cur = p.status === "yopilgan" ? 99 : SK[p.stage]?.i ?? 0;
-  const parts = [];
-  if (cur > 0 || p.status !== "faol") parts.push(["Lead", kv([["Qanday mebel", esc(needText(p))], ["Taxminiy narx", p.lead?.approxPrice ? money(p.lead.approxPrice) : "aytilmagan"], ["Sotuvchi", esc(userName(p.sellerId))], ["Sana", fdate(p.created_at)]])]);
-  if (cur > 1 && p.zamer) parts.push(["O'lchov va narx", kv([["O'lchovchi", esc(userName(p.zamer.by || p.zamer.assignedTo))], ["O'lchandi", fdate(p.zamer.doneDate)], ["O'lchamlar", p.zamer.dims ? `<span class="pre">${esc(p.zamer.dims)}</span>` : ""], ["Aniq narx", money(p.zamer.exactPrice)]]) + (p.sale ? kv([["Sotildi", fdate(p.sale.date)], ["Shartnoma narxi", money(p.sale.price)], ["Muddat", fdate(p.sale.deadline)], ["3D model", p.sale.model3d ? "kerak" : "kerak emas"], ["Menejer", esc(userName(p.managerId))]]) : "")]);
-  if (cur > 2) parts.push(["Loyihalash", kv([["Texnolog", esc(userName(p.design?.by))], ["Furnitura rejasi", money(sum(p.design?.furn || [], f => num(f.qty) * num(f.price)))]])]);
-  if (cur > 3) parts.push(["Ishlab chiqarish", kv([["Kesish", p.prod?.cutService ? esc(svcName(p.prod.cutService) + " · " + (p.prod.saw || "")) : "—"], ["Kromka", p.prod?.edgeService ? esc(svcName(p.prod.edgeService) + " · " + (p.prod.edgeType || "") + (p.prod.double ? " · dvaynoy" : "")) : "—"], ["Rover", p.prod?.rover ? "bor" : "yo'q"]]) + stageExpenses(p, ["material","kesish","kromka","rover","yol_sex","furnitura"])]);
-  if (cur > 4) parts.push(["Yig'ish", kv([["Yig'uvchilar", (p.asm?.workers || []).map(w => esc(userName(w.id)) + " (" + money(w.pay) + ")").join(", ")], ["Menejer", esc(userName(p.managerId))]]) + stageExpenses(p, ["yigish"])]);
-  if (cur > 5) parts.push(["O'rnatish", kv([["Sana", fdate(p.install?.date)], ["Jamoa", (p.install?.team || []).map(userName).map(esc).join(", ")]]) + stageExpenses(p, ["yol_mijoz","ornatish"])]);
-  if (!parts.length) return "";
-  return `<div class="card"><div class="card-h"><h2>Bajarilgan bosqichlar</h2></div>${parts.map(([n, b]) => `<details class="acc"><summary>${ic("check", 16)} ${esc(n)}</summary>${b}</details>`).join("")}</div>`;
 }
 function projMoney(p){
   const pays = ST.payments.filter(x => x.project_id === p.id).sort((a, b) => a.date.localeCompare(b.date));
@@ -618,7 +495,7 @@ function vSozlamalar(){
   h += `</div>` + installHTML(true) + (isRole("admin") ? bankSettingsHTML() : "") + notifSettingsHTML() + `<div class="card"><div class="card-h"><h2>Yangiliklar</h2><span class="t2">versiya ${APP_VERSION}</span></div>${CHANGELOG.map(([v, d, items]) => `<div class="news"><b>${esc(v)}</b> <span class="t2">${esc(d)}</span><ul>${items.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("")}</div><div class="card"><div class="card-h"><h2>Ilova haqida</h2></div>${kv([["Versiya", APP_VERSION], ["Rejim", B.mode === "local" ? "Sinov: ma'lumotlar shu brauzerda" : "Ish: umumiy server (Supabase)"], ["Yangilanish", `<button class="btn sm" data-act="checkUpd">Yangi versiyani tekshirish</button>`]])}${B.mode === "local" && isRole("admin") ? `<div class="actions"><button class="btn danger" data-act="resetDemo">Sinov ma'lumotlarini tozalash</button></div>` : ""}</div>`;
   return h;
 }
-const VIEWS = {bosh:vBosh, vazifalar:vVazifalar, jarayonlar:vJarayonlar, loyihalar:vLoyihalar, sotuv:vSotuv, moliya:vMoliya, uslugalar:vUslugalar, xodimlar:vXodimlar, sozlamalar:vSozlamalar};
+const VIEWS = {bosh:() => vBosh(), vazifalar:() => vVazifalar(), jarayonlar:() => vJarayonlar(), loyihalar:vLoyihalar, sotuv:vSotuv, moliya:vMoliya, uslugalar:vUslugalar, xodimlar:vXodimlar, sozlamalar:vSozlamalar};
 
 /* ---------------- Modal va shakllar ---------------- */
 const fld = (label, name, val = "", o = {}) => {
@@ -689,7 +566,7 @@ const ACT = {
     const t = [`Smeta: ${pno(p)} ${projectTitle(p)}`, `Daromad: ${money(rev)}`, `To'langan: ${money(projectPaid(p))}`, ...[...new Set(ex.map(x => x.category))].map(k => `  ${EXP[k]?.n || k}: ${money(sum(ex.filter(x => x.category === k), x => x.amount))}`), `Tannarx: ${money(c)}`, `Foyda: ${money(rev - c)}`].join("\n");
     navigator.clipboard?.writeText(t).then(() => toast("Smeta nusxalandi"), () => toast("Nusxa olib bo'lmadi")); },
 
-  newProject: () => openModal({title:"Yangi loyiha (lead)", wide:true, ok:"Leadni saqlash", body:`<div class="form">
+  newProject: () => openModal({title:"Yangi lid", wide:true, ok:"Lidni saqlash", body:`<div class="form">
       ${fld("Telefon raqami", "phone", "+998 ", {req:true, type:"tel", auto:"tel"})}${fld("Mijoz ismi", "name", "", {auto:"name"})}
       ${fld("Qanday mebel kerak", "types", [], {chips:NEED_TYPES.map(x => [x, x]), full:true})}
       ${fld("Tafsilot", "desc", "", {area:true, full:true, ph:"Masalan: oshxona 3,2 m, burchakli, MDF emal, oq rang"})}
@@ -700,10 +577,9 @@ const ACT = {
       const phone = v.phone.trim(); if (phone.replace(/\D/g, "").length < 7) throw new Error("Telefon raqamini to'liq kiriting");
       const dup = ST.projects.find(p => p.client?.phone && p.client.phone.replace(/\D/g, "").slice(-9) === phone.replace(/\D/g, "").slice(-9) && p.status !== "yopilgan");
       const p = {stage:"lead", status:"faol", sellerId:v.seller || ST.me.id, client:{name:v.name.trim(), phone, address:v.address, source:v.source}, need:{types:v.types, desc:v.desc}, lead:{approxPrice:num(v.approx), note:v.note, date:today()}, log:[]};
-      log(p, "Lead qo'shildi" + (num(v.approx) ? ` · taxminiy narx ${money(v.approx)}` : ""));
-      const s = await saveP(p, dup ? `Saqlandi. Diqqat: bu raqam ${pno(dup)} loyihada ham bor` : "Lead saqlandi");
+      log(p, "Lid qo'shildi" + (num(v.approx) ? ` · taxminiy narx ${money(v.approx)}` : ""));
+      const s = await saveP(p, dup ? `Saqlandi. Diqqat: bu raqam ${pno(dup)} loyihada ham bor` : "Lid saqlandi");
       location.hash = "p-" + s.id;
-      setTimeout(() => ACT.orderEdit({dataset:{id:s.id}}), 120);
     }}),
   editClient: e => { const p = getP(e.dataset.id); openModal({title:"Mijoz va ehtiyoj", wide:true, body:`<div class="form">
       ${fld("Telefon", "phone", p.client?.phone, {req:true, type:"tel"})}${fld("Qo'shimcha telefon", "phone2", p.client?.phone2, {type:"tel"})}${fld("Ism", "name", p.client?.name)}${fld("Manzil", "address", p.client?.address)}
